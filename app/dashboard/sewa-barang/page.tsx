@@ -77,6 +77,7 @@ export default function SewaBarang() {
             nama_barang: item.nama,
             hari,
             total_harga: item.harga * item.quantity * hari,
+            quantity: item.quantity,
             status: 'active',
           },
         ])

@@ -9,6 +9,7 @@ type Sewa = {
   nama_barang: string
   hari: number
   total_harga: number
+  quantity?: number
   status: string
 }
 
@@ -26,7 +27,7 @@ export default function PenyewaanPage() {
     setLoading(true)
     const { data, error } = await supabase
       .from('penyewaan')
-      .select('id,nama_user,nama_barang,hari,total_harga,status')
+      .select('id,nama_user,nama_barang,hari,total_harga,quantity,status')
       .eq('status', 'active')
       .order('created_at', { ascending: false })
 
@@ -41,12 +42,50 @@ export default function PenyewaanPage() {
   }
 
   async function markSelesai(id: string) {
-    const { error } = await supabase
+    const { data: rentalData, error: rentalError } = await supabase
+      .from('penyewaan')
+      .select('nama_barang,quantity')
+      .eq('id', id)
+      .single()
+
+    if (rentalError || !rentalData) {
+      setError('Gagal memuat data penyewaan.')
+      return
+    }
+
+    const quantity = rentalData.quantity ?? 1
+    const { data: barangData, error: barangError } = await supabase
+      .from('barang')
+      .select('id,stok')
+      .eq('nama', rentalData.nama_barang)
+      .single()
+
+    if (barangError || !barangData) {
+      setError('Gagal menemukan barang untuk pengembalian stok.')
+      return
+    }
+
+    const updatedStock = barangData.stok + quantity
+    const { error: updateStockError } = await supabase
+      .from('barang')
+      .update({ stok: updatedStock })
+      .eq('id', barangData.id)
+
+    if (updateStockError) {
+      setError('Gagal mengembalikan stok barang.')
+      return
+    }
+
+    const { error: statusError } = await supabase
       .from('penyewaan')
       .update({ status: 'selesai' })
       .eq('id', id)
 
-    if (error) {
+    if (statusError) {
+      await supabase
+        .from('barang')
+        .update({ stok: barangData.stok })
+        .eq('id', barangData.id)
       setError('Gagal menyelesaikan penyewaan.')
       return
     }
